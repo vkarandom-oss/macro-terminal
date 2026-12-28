@@ -1,0 +1,6 @@
+{
+  "name": "MacroBlocks",
+  "description": "Institutional portfolio look-through, value-chain research, and live macro shock simulation powered by Gemini and Firestore.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

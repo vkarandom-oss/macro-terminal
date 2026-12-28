@@ -1,0 +1,159 @@
+{
+  "entities": {
+    "Company": {
+      "title": "Company",
+      "description": "Cached company value-chain research, macro betas, attribution, and forward earnings concall outlook keyed by canonical ticker.",
+      "type": "object",
+      "properties": {
+        "ticker": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24,
+          "pattern": "^[A-Z0-9._-]+$",
+          "description": "Canonical uppercase ticker symbol."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140,
+          "description": "Full company legal or common name."
+        },
+        "sector": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Primary equity sector."
+        },
+        "subIndustry": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "Sub-industry classification."
+        },
+        "currency": {
+          "type": "string",
+          "maxLength": 12,
+          "description": "Primary reporting currency code."
+        },
+        "attribution": {
+          "type": "object",
+          "description": "Variance attribution percentages summing to 100."
+        },
+        "valueChain": {
+          "type": "object",
+          "description": "Four-stage value chain: upstream, operations, downstream, regulatoryFx."
+        },
+        "macroBetas": {
+          "type": "object",
+          "description": "Signed sensitivity betas (-1.0 to +1.0) across 6 macro factors."
+        },
+        "outlook": {
+          "type": "object",
+          "description": "Forward 6-12 month concall stance, summary, sources, and 3 causal chains."
+        },
+        "annualReportVerified": {
+          "type": "boolean",
+          "description": "Whether an uploaded Annual Report PDF was processed into this record."
+        },
+        "annualReportHighlights": {
+          "type": "array",
+          "description": "Bounded list of filing-verified quotes and metrics from PDF uploads."
+        },
+        "researchSource": {
+          "type": "string",
+          "enum": ["seed", "gemini_search", "annual_report_pdf"],
+          "description": "Origin of the latest research snapshot."
+        },
+        "updatedBy": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "UID of authenticated user who saved the cache entry."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of initial cache creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of latest research refresh."
+        }
+      },
+      "required": [
+        "ticker",
+        "name",
+        "sector",
+        "attribution",
+        "valueChain",
+        "macroBetas",
+        "outlook",
+        "annualReportVerified",
+        "researchSource",
+        "updatedBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Portfolio": {
+      "title": "Portfolio",
+      "description": "Saved user Stock and Mutual Fund portfolio with normalized look-through equity weights and MF overlap audit.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the portfolio owner."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "User-assigned portfolio name."
+        },
+        "rawEntries": {
+          "type": "array",
+          "description": "Original Stock and Mutual Fund rows uploaded or entered by the user."
+        },
+        "lookThrough": {
+          "type": "array",
+          "description": "Normalized underlying equity holdings summing to 100%."
+        },
+        "fundBreakdowns": {
+          "type": "array",
+          "description": "Resolved mutual fund top holdings and source URLs used for look-through."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when portfolio was saved."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when portfolio was last modified."
+        }
+      },
+      "required": [
+        "ownerId",
+        "name",
+        "rawEntries",
+        "lookThrough",
+        "fundBreakdowns",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/companies/{ticker}": {
+      "schema": { "$ref": "#/entities/Company" },
+      "description": "Persistent research cache for canonical equity tickers."
+    },
+    "/portfolios/{portfolioId}": {
+      "schema": { "$ref": "#/entities/Portfolio" },
+      "description": "Private user portfolios with mutual fund look-through breakdowns."
+    }
+  }
+}

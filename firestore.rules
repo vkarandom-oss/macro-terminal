@@ -1,0 +1,194 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Primitive Hardened Helpers
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-\\.]+$');
+    }
+
+    function isValidTicker(ticker) {
+      return ticker is string && ticker.size() >= 1 && ticker.size() <= 24 && ticker.matches('^[A-Z0-9._\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isPortfolioOwner(data) {
+      return isSignedIn() && data.ownerId == request.auth.uid;
+    }
+
+    // 3. Entity Validation Blueprints
+    function isValidAttribution(attr) {
+      return attr is map
+        && attr.keys().hasAll(['sectorPct', 'macroPct', 'stockQualityPct'])
+        && attr.keys().hasOnly(['sectorPct', 'macroPct', 'stockQualityPct'])
+        && attr.sectorPct is number && attr.sectorPct >= 0 && attr.sectorPct <= 100
+        && attr.macroPct is number && attr.macroPct >= 0 && attr.macroPct <= 100
+        && attr.stockQualityPct is number && attr.stockQualityPct >= 0 && attr.stockQualityPct <= 100;
+    }
+
+    function isValidBetas(betas) {
+      return betas is map
+        && betas.keys().hasAll(['usRates', 'brentCrude', 'usdLocalFx', 'tradeTariffs', 'domesticCapex', 'cpiInflation'])
+        && betas.keys().hasOnly(['usRates', 'brentCrude', 'usdLocalFx', 'tradeTariffs', 'domesticCapex', 'cpiInflation'])
+        && betas.usRates is number && betas.usRates >= -1 && betas.usRates <= 1
+        && betas.brentCrude is number && betas.brentCrude >= -1 && betas.brentCrude <= 1
+        && betas.usdLocalFx is number && betas.usdLocalFx >= -1 && betas.usdLocalFx <= 1
+        && betas.tradeTariffs is number && betas.tradeTariffs >= -1 && betas.tradeTariffs <= 1
+        && betas.domesticCapex is number && betas.domesticCapex >= -1 && betas.domesticCapex <= 1
+        && betas.cpiInflation is number && betas.cpiInflation >= -1 && betas.cpiInflation <= 1;
+    }
+
+    function isValidOutlook(outlook) {
+      return outlook is map
+        && outlook.keys().hasAll(['stance', 'horizon', 'guidanceSummary', 'sources', 'causalChains', 'lastQuarterLabel'])
+        && outlook.keys().hasOnly(['stance', 'horizon', 'guidanceSummary', 'sources', 'causalChains', 'lastQuarterLabel'])
+        && outlook.stance in ['TAILWIND', 'NEUTRAL', 'HEADWIND']
+        && outlook.horizon is string && outlook.horizon.size() <= 60
+        && outlook.guidanceSummary is string && outlook.guidanceSummary.size() <= 2000
+        && outlook.lastQuarterLabel is string && outlook.lastQuarterLabel.size() <= 60
+        && outlook.sources is list && outlook.sources.size() <= 15
+        && (outlook.sources.size() == 0 || outlook.sources[0] is map)
+        && outlook.causalChains is list && outlook.causalChains.size() <= 6
+        && (outlook.causalChains.size() == 0 || outlook.causalChains[0] is map);
+    }
+
+    function isValidValueChain(vc) {
+      return vc is map
+        && vc.keys().hasAll(['upstream', 'operations', 'downstream', 'regulatoryFx'])
+        && vc.keys().hasOnly(['upstream', 'operations', 'downstream', 'regulatoryFx'])
+        && vc.upstream is map
+        && vc.operations is map
+        && vc.downstream is map
+        && vc.regulatoryFx is map;
+    }
+
+    function isValidCompany(data) {
+      return data is map
+        && data.keys().hasAll([
+          'ticker', 'name', 'sector', 'subIndustry', 'currency',
+          'attribution', 'valueChain', 'macroBetas', 'outlook',
+          'annualReportVerified', 'annualReportHighlights',
+          'researchSource', 'researchedAt', 'updatedBy', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ticker', 'name', 'sector', 'subIndustry', 'currency',
+          'attribution', 'valueChain', 'macroBetas', 'outlook',
+          'annualReportVerified', 'annualReportHighlights',
+          'researchSource', 'researchedAt', 'updatedBy', 'createdAt', 'updatedAt'
+        ])
+        && isValidTicker(data.ticker)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 140
+        && data.sector is string && data.sector.size() >= 1 && data.sector.size() <= 80
+        && data.subIndustry is string && data.subIndustry.size() <= 100
+        && data.currency is string && data.currency.size() <= 12
+        && isValidAttribution(data.attribution)
+        && isValidValueChain(data.valueChain)
+        && isValidBetas(data.macroBetas)
+        && isValidOutlook(data.outlook)
+        && data.annualReportVerified is bool
+        && data.annualReportHighlights is list && data.annualReportHighlights.size() <= 12
+        && (data.annualReportHighlights.size() == 0 || data.annualReportHighlights[0] is map)
+        && data.researchSource in ['seed', 'gemini_search', 'annual_report_pdf']
+        && data.researchedAt is string && data.researchedAt.size() <= 64
+        && data.updatedBy is string && data.updatedBy == request.auth.uid && data.updatedBy.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPortfolio(data) {
+      return data is map
+        && data.keys().hasAll([
+          'ownerId', 'name', 'rawEntries', 'lookThrough', 'fundBreakdowns', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'name', 'rawEntries', 'lookThrough', 'fundBreakdowns', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && data.rawEntries is list && data.rawEntries.size() <= 80
+        && (data.rawEntries.size() == 0 || data.rawEntries[0] is map)
+        && data.lookThrough is list && data.lookThrough.size() <= 120
+        && (data.lookThrough.size() == 0 || data.lookThrough[0] is map)
+        && data.fundBreakdowns is list && data.fundBreakdowns.size() <= 20
+        && (data.fundBreakdowns.size() == 0 || data.fundBreakdowns[0] is map)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // 4. Cached Company Value-Chain Research Collection
+    match /companies/{ticker} {
+      // Single-document cache lookups by canonical ticker key
+      allow get: if isValidTicker(ticker);
+      // Disallow open collection scraping
+      allow list: if false;
+
+      allow create: if isVerified()
+        && isValidTicker(ticker)
+        && isValidCompany(incoming())
+        && incoming().ticker == ticker
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerified()
+        && isValidTicker(ticker)
+        && isValidCompany(incoming())
+        && incoming().ticker == existing().ticker
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'sector', 'subIndustry', 'currency',
+          'attribution', 'valueChain', 'macroBetas', 'outlook',
+          'annualReportVerified', 'annualReportHighlights',
+          'researchSource', 'researchedAt', 'updatedBy', 'updatedAt'
+        ]);
+
+      allow delete: if false;
+    }
+
+    // 5. Private User Portfolios Collection
+    match /portfolios/{portfolioId} {
+      allow get: if isSignedIn() && isValidId(portfolioId) && isPortfolioOwner(existing());
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+
+      allow create: if isVerified()
+        && isValidId(portfolioId)
+        && isValidPortfolio(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerified()
+        && isValidId(portfolioId)
+        && isValidPortfolio(incoming())
+        && isPortfolioOwner(existing())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'rawEntries', 'lookThrough', 'fundBreakdowns', 'updatedAt'
+        ]);
+
+      allow delete: if isSignedIn() && isValidId(portfolioId) && isPortfolioOwner(existing());
+    }
+  }
+}
